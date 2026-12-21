@@ -1,0 +1,10 @@
+command:
+  - streamlit
+  - run
+  - app.py
+
+# The serving endpoint is read from the app configuration, never hardcoded
+# in the app source. Apps expose env entries as environment variables.
+env:
+  - name: SERVING_ENDPOINT_NAME
+    value: travelco-travel-assistant

@@ -1,0 +1,94 @@
+resources:
+  jobs:
+    travelco_daily_pipeline:
+      name: travelco daily pipeline
+      tasks:
+        - task_key: ingest_bronze
+          notebook_task:
+            notebook_path: ../notebooks/02_bronze_ingestion.ipynb
+            source: WORKSPACE
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              env: "{{job.parameters.env}}"
+              batch_id: "{{job.parameters.batch_id}}"
+              reference_date: "{{job.parameters.as_of_date}}"
+              volume_path: /Volumes/dev_tet/landing/source_files
+          max_retries: 1
+          min_retry_interval_millis: 0
+          timeout_seconds: 1800
+          disable_auto_optimization: true
+        - task_key: silver_transform
+          depends_on:
+            - task_key: ingest_bronze
+          notebook_task:
+            notebook_path: ../notebooks/03_silver_quatily.ipynb
+            source: WORKSPACE
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              env: "{{job.parameters.env}}"
+              batch_id: "{{job.parameters.batch_id}}"
+              reference_date: "{{job.parameters.as_of_date}}"
+              volume_path: /Volumes/dev_tet/landing/source_files
+              simulate_failure: "{{job.parameters.simulate_failure}}"
+          timeout_seconds: 1800
+          disable_auto_optimization: true
+        - task_key: dq_gate
+          depends_on:
+            - task_key: silver_transform
+          notebook_task:
+            notebook_path: ../notebooks/dq_gate.ipynb
+            source: WORKSPACE
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              env: "{{job.parameters.env}}"
+              batch_id: "{{job.parameters.batch_id}}"
+              as_of_date: "{{job.parameters.as_of_date}}"
+              dq_reject_threshold_pct: "{{job.parameters.dq_reject_threshold_pct}}"
+              simulate_failure: "{{job.parameters.simulate_failure}}"
+          timeout_seconds: 900
+          disable_auto_optimization: true
+        - task_key: scd1_customer
+          depends_on:
+            - task_key: dq_gate
+          notebook_task:
+            notebook_path: ../notebooks/04_scd1_customer.ipynb
+            source: WORKSPACE
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              env: "{{job.parameters.env}}"
+              batch_id: "{{job.parameters.batch_id}}"
+              reference_date: "{{job.parameters.as_of_date}}"
+              volume_path: /Volumes/dev_tet/landing/source_files
+          timeout_seconds: 900
+          disable_auto_optimization: true
+        - task_key: gold_build
+          depends_on:
+            - task_key: scd1_customer
+          notebook_task:
+            notebook_path: ../notebooks/05_gold_model.ipynb
+            source: WORKSPACE
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              env: "{{job.parameters.env}}"
+              batch_id: "{{job.parameters.batch_id}}"
+              reference_date: "{{job.parameters.as_of_date}}"
+              volume_path: /Volumes/dev_tet/landing/source_files
+          timeout_seconds: 1800
+          disable_auto_optimization: true
+      queue:
+        enabled: true
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: env
+          default: dev
+        - name: batch_id
+          default: "1"
+        - name: as_of_date
+          default: 2026-12-21
+        - name: dq_reject_threshold_pct
+          default: "30"
+        - name: simulate_failure
+          default: "False"
+      performance_target: PERFORMANCE_OPTIMIZED
+      parent_path: /Workspace/Users/anveshajain@cyntexa.com
